@@ -60,6 +60,19 @@ class Store:
     @property
     def collection_path(self) -> Path: return self.dir / "collection.pkl"
     @property
+    def notes_path(self) -> Path: return self.dir / "image_notes.json"
+
+    def load_notes(self) -> dict:
+        """{image_id (str): note} — the annotator's free-text note per image (Image view)."""
+        try:
+            return json.loads(self.notes_path.read_text())
+        except FileNotFoundError:
+            return {}
+
+    def save_notes(self, notes: dict) -> None:
+        self._write_json(self.notes_path, notes)
+
+    @property
     def history_path(self) -> Path: return self.dir / "history.jsonl"
 
     # ---- atomic primitives -------------------------------------------------

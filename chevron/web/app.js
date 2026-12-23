@@ -1550,6 +1550,27 @@ async function loadImageClasses(id){
   if(!r || IIMG.id!==id || PANE!=="inimage") return;  // stale (another image / view) -> drop
   IMG_CLS = r.classes||{}; railHere();
 }
+// The open image's file name + the annotator's free-text note (saved on Enter or when the box loses focus).
+var IINOTE={id:null, saved:""};
+async function loadImageNote(id){
+  const r = await api(`/api/image_info?image_id=${enc(id)}`).catch(()=>null);
+  if(!r || IIMG.id!==id) return;
+  IINOTE={id, saved:r.note||""};
+  $("#iiNoteBar").style.display="flex"; $("#iiFile").textContent=r.file_name||"";
+  $("#iiNote").value=IINOTE.saved; $("#iiNoteMsg").textContent="";
+}
+async function saveImageNote(){
+  const id=IINOTE.id, note=$("#iiNote").value.trim();
+  if(!id || note===IINOTE.saved) return;
+  const r=await post("/api/image_note", {image_id:id, note});
+  if(r.detail){ $("#iiNoteMsg").textContent=r.detail; return; }
+  if(IINOTE.id===id) IINOTE.saved=note;
+  $("#iiNoteMsg").textContent = note ? "note saved" : "note removed";
+}
+$("#iiNote").addEventListener("keydown", e=>{ e.stopPropagation();
+  if(e.key==="Enter"){ e.preventDefault(); saveImageNote(); e.target.blur(); }
+  else if(e.key==="Escape"){ e.preventDefault(); e.target.value=IINOTE.saved; e.target.blur(); } });
+$("#iiNote").addEventListener("blur", saveImageNote);
 let IMG_PRED={}, IMG_MARGIN=null;                    // iuid -> {label, pred, score} for the loaded image (+ gate margin)
 async function loadImage(reset=true){
   const id=$("#imgSelect").value; if(!id)return;
@@ -1557,7 +1578,7 @@ async function loadImage(reset=true){
   IIMG.id=id; reloadOverlay(); updateImgNav();
   if(reset){ IIMG.offset=0; iiGrid.reset(); $("#iiPrevWrap").style.display="none";
              $("#iiRecCards").innerHTML=""; $("#iiRecMsg").textContent=""; IIREC.cands=[];   // clear stale per-image merge suggestions
-             loadImagePredictions(id); loadImageClasses(id); }   // 1-NN prediction per instance + rail "N here"
+             loadImagePredictions(id); loadImageClasses(id); loadImageNote(id); }   // 1-NN prediction per instance + rail "N here"
   const r=await api(`/api/image_instances?image_id=${enc(id)}&offset=${IIMG.offset}&limit=${IIMG.limit}`);
   IIMG.total=r.total; if(reset && !r.items.length) iiGrid.msg("(no instances on this image)"); else iiGrid.append(r.items);
   applyImagePreds();                                 // badge the (newly appended) crops with their predicted class

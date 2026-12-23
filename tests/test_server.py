@@ -1450,3 +1450,26 @@ def test_an_image_id_query_does_not_match_iuids_with_the_same_digits(tmp_path):
     r = c.get(f"/api/find_instances?query={iid}").json()
     assert r["items"] and all(it["image_id"] == str(iid) for it in r["items"])
     assert twin[:6] != str(iid)[:6] or twin in [it["iuid"] for it in c.get(f"/api/find_instances?query={twin[:8]}").json()["items"]]
+
+
+def test_image_notes_and_file_name_filter(tmp_path):
+    c, eng, order = _client(tmp_path)
+    for r in eng.collection["records"]:                  # one file name per image
+        r["file_name"] = f"/data/case_{r['image_id']}_xyz.png"
+    eng._fname_cache = None
+    info = c.get("/api/image_info", params={"image_id": 1003}).json()
+    assert info == {"image_id": 1003, "file_name": "case_1003_xyz.png", "note": ""}
+    # the picker's filter matches a piece of the file name as well as of the id
+    ids = [it["image_id"] for it in c.get("/api/images", params={"query": "CASE_1003_X", "limit": 500}).json()["items"]]
+    assert ids == ["1003"]
+    assert "1003" in [it["image_id"] for it in c.get("/api/images", params={"query": "1003"}).json()["items"]]
+    r = c.post("/api/image_note", json={"image_id": 1003, "note": "  check the clip  "}).json()
+    assert r["ok"] and r["note"] == "check the clip"
+    assert c.get("/api/image_info", params={"image_id": 1003}).json()["note"] == "check the clip"
+    assert c.get("/api/image_notes").json()["notes"] == {"1003": {"note": "check the clip", "file_name": "case_1003_xyz.png"}}
+    assert c.post("/api/image_note", json={"image_id": 99999, "note": "x"}).status_code == 400
+    # kept on disk: a fresh engine on the same project reads it back
+    from chevron.engine import CuratorEngine
+    assert CuratorEngine(tmp_path).store.load_notes() == {"1003": "check the clip"}
+    c.post("/api/image_note", json={"image_id": 1003, "note": ""})
+    assert c.get("/api/image_notes").json()["notes"] == {}

@@ -1138,6 +1138,26 @@ def create_app(project: str | None = None, *, engine: CuratorEngine | None = Non
         """Per-class instance counts on one image (the rail's "N here" in the Image view)."""
         return {"classes": eng.image_class_counts(int(image_id))}
 
+    @app.get("/api/image_info")
+    def image_info(image_id: int):
+        """The image's file name and the annotator's note (Image view)."""
+        i = int(image_id)
+        return {"image_id": i, "file_name": eng.image_file_names().get(i, ""),
+                "note": eng.store.load_notes().get(str(i), "")}
+
+    @app.get("/api/image_notes")
+    def image_notes():
+        """Every image note: {image_id: {note, file_name}}."""
+        return {"notes": eng.image_notes()}
+
+    @app.post("/api/image_note")
+    def image_note(body: dict = Body(...)):
+        """Set the note of one image ({image_id, note}; an empty note removes it)."""
+        res = eng.set_image_note(int(body["image_id"]), body.get("note") or "")
+        if res.get("error"):
+            raise HTTPException(400, res["error"])
+        return res
+
     @app.get("/api/image_overlay")
     def image_overlay(image_id: int, color_by: str = "partition", masks: int = 1, max_side: int = 900,
                       focus: str = ""):
