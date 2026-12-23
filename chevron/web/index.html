@@ -547,7 +547,7 @@
 <div class="tab" id="tab-inimage">
   <div class="pane" style="flex:1">
     <div class="toolbar">
-      <input id="imgFilter" placeholder="filter image ids…" style="width:120px">
+      <input id="imgFilter" placeholder="filter: id or file name…" style="width:120px">
       <select id="imgSort" title="order the picker by estimated work left (uses the trained 1-NN classifier; tracks the gate below). 'easiest' surfaces Accept-all-and-done images; 'most work' surfaces the ambiguous ones.">
         <option value="count">sort: most instances</option>
         <option value="easy">sort: easiest to finish</option>
@@ -568,6 +568,11 @@
       <span id="iiAddMsg" class="muted" style="font-size:11px"></span>
       <span class="grow"></span>
       <button id="iiMergePrev" title="toggle a live preview of the merge of the selected instances — auto-updates as you change the selection or the mode in the inspector">Preview merge</button>
+    </div>
+    <div class="toolbar" id="iiNoteBar" style="display:none">
+      <span id="iiFile" class="muted" style="font-size:11px;user-select:all" title="the image's file name (click to select, then copy)"></span>
+      <input id="iiNote" placeholder="note on this image…" style="flex:1;min-width:200px" title="a free-text note on this image, saved when you press Enter or leave the box">
+      <span id="iiNoteMsg" class="muted" style="font-size:11px"></span>
     </div>
     <div style="display:flex" id="iiOverlay">
       <div class="ovwrap" id="ovWrap" style="flex:1;position:relative"><img id="ovImg" alt=""><div id="ovBusy" class="imgspin"></div><div id="iiAddRect"></div></div>

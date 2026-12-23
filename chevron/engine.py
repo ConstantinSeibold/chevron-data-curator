@@ -2294,9 +2294,9 @@ class CuratorEngine:
         counts = by_pid if by_pid is not None else self._get_index()["img_counts"]
         items = sorted(counts.items(), key=lambda kv: -kv[1])
         fin, allc = self.final_marks()["images"], self._get_index()["img_counts"]   # n_all: the whole image
-        q = (query or "").strip()
-        if q:
-            items = [(i, n) for i, n in items if q in str(i)]
+        match = self._image_query(query)
+        if match:
+            items = [(i, n) for i, n in items if match(i)]
         return {"total": len(items), "pid": pid if by_pid is not None else None,
                 "items": [{"image_id": str(i), "n": n, "n_all": int(allc.get(i, n)), "final": fin.get(i, False)}
                           for i, n in items[:limit]]}
@@ -3364,6 +3364,48 @@ class CuratorEngine:
         return dict(Counter(self.state.meta[u].assigned_class for u in self._image_members(int(image_id))
                             if self.state.meta[u].assigned_class and self._in_scope(u)))
 
+    # ---- per-image file name + the annotator's note -------------------------------------------------
+    def image_file_names(self) -> dict:
+        """{image_id: file basename} of every image in the collection, cached per collection."""
+        recs = (self.collection or {}).get("records") or []
+        key = (id(self.collection), len(recs))
+        c = getattr(self, "_fname_cache", None)
+        if c is None or c[0] != key:
+            names = {}
+            for r in recs:
+                names.setdefault(int(r["image_id"]), os.path.basename(str(r.get("file_name") or r.get("abs_path") or "")))
+            c = self._fname_cache = (key, names)
+        return c[1]
+
+    def _image_query(self, query: str):
+        """Predicate of the image picker's filter: a piece of the image id or of the file name."""
+        q = (query or "").strip()
+        if not q:
+            return None
+        names, ql = self.image_file_names(), q.lower()
+        return lambda i: q in str(i) or ql in names.get(int(i), "").lower()
+
+    def image_notes(self) -> dict:
+        """{image_id (str): {"note", "file_name"}} of every image that has a note."""
+        names = self.image_file_names()
+        return {i: {"note": n, "file_name": names.get(int(i), "")}
+                for i, n in self.store.load_notes().items() if n}
+
+    def set_image_note(self, image_id: int, note: str) -> dict:
+        """Set (empty text: remove) the free-text note of one image; kept in image_notes.json."""
+        image_id = int(image_id)
+        if image_id not in self.image_file_names():
+            return {"error": f"no image {image_id} in this project"}
+        note = str(note or "").strip()
+        with self._mutate_lock:
+            notes = self.store.load_notes()
+            if note:
+                notes[str(image_id)] = note
+            else:
+                notes.pop(str(image_id), None)
+            self.store.save_notes(notes)
+        return {"ok": True, "image_id": image_id, "note": note}
+
     def background_iuids(self) -> list[str]:
         return [u for u, m in self.state.meta.items() if m.is_background]
 
@@ -3568,7 +3610,7 @@ class CuratorEngine:
         spec, dropped = self._present_spec_nanfree(spec_raw)
         order = "hard" if str(order).lower().startswith("hard") else "easy"
         diversity = max(0.0, min(1.0, float(diversity)))
-        q = (query or "").strip()
+        match = self._image_query(query)
         by_pid = self._pid_image_counts(pid)             # rail scope: only images holding that class/partition
         keep = None if by_pid is None else {str(int(i)) for i in by_pid}
         base = {"order": order, "gate_mult": float(gate_mult), "diversity": diversity, "spec": spec,
@@ -3578,8 +3620,8 @@ class CuratorEngine:
         def _fallback(note):
             items = sorted((by_pid if by_pid is not None else self._get_index()["img_counts"]).items(),
                            key=lambda kv: -kv[1])
-            if q:
-                items = [(i, n) for i, n in items if q in str(i)]
+            if match:
+                items = [(i, n) for i, n in items if match(i)]
             fin = self.final_marks()["images"]
             out = [{"image_id": str(int(i)), "n_inst": int(n), "n_uncat": None, "work_est": None, "done": False,
                     "final": fin.get(i, False)} for i, n in items[:limit]]
@@ -3597,7 +3639,7 @@ class CuratorEngine:
         by_img = dc["by_img"]
         rows = []
         for iid, n in dc["n_inst"].items():
-            if (q and q not in iid) or (keep is not None and iid not in keep):
+            if (match and not match(iid)) or (keep is not None and iid not in keep):
                 continue
             b = by_img.get(iid)
             dists = b["d"] if b else ()
